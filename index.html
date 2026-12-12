@@ -1,1075 +1,119 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="sv">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Lilla Köket</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23fff7ef'/%3E%3Cpath d='M10 12c0-3 2-4 6-4s6 1 6 4' fill='none' stroke='%232fb8a8' stroke-width='2.4' stroke-linecap='round'/%3E%3Crect x='6' y='16' width='20' height='10' rx='4' fill='%232fb8a8'/%3E%3Crect x='3' y='13' width='26' height='4' rx='2' fill='%231d8f83'/%3E%3Ccircle cx='16' cy='7' r='1.8' fill='%23f2a24c'/%3E%3C/svg%3E">
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.11.3/p5.min.js"></script>
-  <script>p5.disableFriendlyErrors = true;</script>
-  <style>
-    html, body { margin: 0; padding: 0; overflow: hidden; background: #f6e5d4; }
-    canvas { display: block; touch-action: none; }
-  </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Kotten lagar mat</title>
+  <meta name="description" content="Laga mat med Kotten: följ ett recept med bilder, ett steg i taget – tvätta händerna, skölj, skär, stek och servera. Sedan skriver du receptet själv. För förskoleklass till åk 2.">
+  <link rel="canonical" href="https://lilla-koket.skolappar.org/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Kotten lagar mat">
+  <meta property="og:description" content="Följ ett recept med bilder, ett steg i taget – och skriv sedan receptet själv. För förskoleklass till åk 2.">
+  <meta property="og:url" content="https://lilla-koket.skolappar.org/">
+  <meta property="og:image" content="https://lilla-koket.skolappar.org/og.png">
+  <meta property="og:locale" content="sv_SE">
+  <meta name="theme-color" content="#FBF4EA">
+  <meta name="skolappar:version" content="1">
+  <meta name="skolappar:updated" content="2026-12-12">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://www.skolappar.org/kotten.js" defer></script>
 </head>
 <body>
-<script>
-// ============================================================
-//  LILLA KÖKET — ett Toca-inspirerat kök att leka i
-//  Dra mat från skafferiet → skärbrädan → pannan → tallriken → munnen
-// ============================================================
 
-const W = 1000, H = 700;
-const CONFIG = { scale: 1, ox: 0, oy: 0 };
-
-const PAL = {
-  wall: '#f8e7d6',
-  wallDot: '#f0d3bd',
-  counterTop: '#e7c9a3',
-  counterEdge: '#d3a97c',
-  counterFront: '#e9d6bd',
-  cabinet: '#fff8f0',
-  cabinetShade: '#f2e2d2',
-  board: '#dda86a',
-  boardDark: '#c08d54',
-  stove: '#565f6b',
-  stoveDark: '#454d58',
-  pan: '#394450',
-  panRim: '#586573',
-  plate: '#fffdf9',
-  plateRim: '#ece0d2',
-  mint: '#8fd8c6',
-  mintDark: '#63bda8',
-  blush: '#f7a8a0',
-  ink: '#4a3f39',
-  hot: '#ff8a4c',
-  amber: '#f7c948',
-};
-
-const FOODS = ['banana', 'tomato', 'carrot', 'egg', 'cheese', 'broccoli'];
-const FOOD_COLORS = {
-  banana: '#f7c948', tomato: '#e8503a', carrot: '#f08a2c',
-  egg: '#fff6e8', cheese: '#f6c453', broccoli: '#4f9d5d',
-};
-
-// --- layout (world coordinates) ---
-const SHELF = { x: 40, y: 52, w: 316, h: 292 };
-const SLOTS = [
-  { x: 112, y: 138 }, { x: 198, y: 138 }, { x: 284, y: 138 },
-  { x: 112, y: 262 }, { x: 198, y: 262 }, { x: 284, y: 262 },
-];
-const BOARD = { x: 400, y: 246, w: 250, h: 146 };
-const STOVE = { x: 690, y: 196, w: 280, h: 236 };
-const PAN = { x: 830, y: 318, r: 96 };
-const PLATE = { x: 470, y: 566, r: 88 };
-const CHEF = { x: 812, y: 556, w: 190, h: 200 };
-const MOUTH = { x: 812, y: 606, r: 58 };
-const RESET = { x: 946, y: 48, r: 26 };
-
-let items = [];
-let dragItem = null;
-let dragOff = { x: 0, y: 0 };
-let hearts = [];
-let crumbs = [];
-let steam = [];
-let t0 = 0;
-let chef = { chew: 0, mood: 'idle', moodT: 0, blink: 0, nextBlink: 1200, fed: 0 };
-let audioCtx = null;
-let noiseBuf = null;
-
-// ------------------------------------------------------------
-function setup() {
-  pixelDensity(1);
-  createCanvas(windowWidth, windowHeight);
-  layout();
-  textFont('Verdana, Geneva, sans-serif');
-  t0 = millis();
-}
-
-function layout() {
-  CONFIG.scale = min(width / W, height / H);
-  CONFIG.ox = (width - W * CONFIG.scale) / 2;
-  CONFIG.oy = (height - H * CONFIG.scale) / 2;
-}
-
-function windowResized() {
-  resizeCanvas(windowWidth, windowHeight);
-  layout();
-}
-
-// world <-> screen
-const sx = x => CONFIG.ox + x * CONFIG.scale;
-const sy = y => CONFIG.oy + y * CONFIG.scale;
-const toWorld = (px, py) => ({ x: (px - CONFIG.ox) / CONFIG.scale, y: (py - CONFIG.oy) / CONFIG.scale });
-
-// ------------------------------------------------------------
-function draw() {
-  const t = millis() / 1000;
-
-  background(PAL.wall);
-  push();
-  translate(CONFIG.ox, CONFIG.oy);
-  scale(CONFIG.scale);
-
-  try {
-  drawRoom(t);
-  drawShelf(t);
-  drawBoardStation(t);
-  drawStove(t);
-  drawPlate(t);
-  drawChef(t);
-
-  updateItems(t);
-  drawItems(t);
-
-  if (dragItem) drawDropHints(t);
-  updateSteam();
-  drawSteam();
-  updateCrumbs();
-  updateHearts(t);
-
-  if (dragItem) drawDraggedFood(t);
-
-  drawReset(t);
-  } catch (e) {
-    // never let one bad frame poison the transform stack
-    if (!window.__sceneErr) window.__sceneErr = e.message + ' :: ' + String(e.stack || '').split('\n').slice(0, 4).join(' ~ ');
-  } finally {
-    pop();
-  }
-}
-
-// ============================================================
-//  ROOM
-// ============================================================
-function drawRoom(t) {
-  // wall dots
-  noStroke();
-  fill(PAL.wallDot);
-  for (let y = 30; y < 400; y += 62) {
-    for (let x = 24 + ((y / 62) % 2) * 31; x < W; x += 62) {
-      ellipse(x, y, 5, 5);
-    }
-  }
-  // wall sunlight
-  fill(255, 240, 214, 70);
-  ellipse(880, 90, 520, 420);
-
-  // wainscot line
-  stroke('#efd0b6');
-  strokeWeight(3);
-  line(0, 414, W, 414);
-  noStroke();
-
-  // counter top
-  fill(PAL.counterTop);
-  rect(0, 424, W, 26);
-  fill(PAL.counterEdge);
-  rect(0, 450, W, 10);
-  // front panel
-  fill(PAL.counterFront);
-  rect(0, 460, W, H - 460);
-  stroke('#dfc4a5');
-  strokeWeight(1.4);
-  for (let x = 30; x < W; x += 96) line(x, 490, x, H);
-  noStroke();
-  // soft vignette floor
-  fill(0, 0, 0, 8);
-  rect(0, H - 40, W, 40);
-}
-
-function strokeAGE() { strokeWeight(1); }
-
-// ============================================================
-//  SHELF
-// ============================================================
-function drawShelf(t) {
-  // cabinet body
-  noStroke();
-  fill(0, 0, 0, 14);                                   // shadow
-  rect(SHELF.x + 6, SHELF.y + 10, SHELF.w, SHELF.h, 26);
-  fill(PAL.cabinet);
-  rect(SHELF.x, SHELF.y, SHELF.w, SHELF.h, 24);
-
-  // shelves
-  fill(PAL.cabinetShade);
-  rect(SHELF.x + 22, 190, SHELF.w - 44, 10, 5);
-  rect(SHELF.x + 22, 314, SHELF.w - 44, 10, 5);
-  rect(SHELF.x + 22, 66, SHELF.w - 44, 10, 5);
-
-  // slot bubbles
-  for (let i = 0; i < SLOTS.length; i++) {
-    const s = SLOTS[i];
-    const bob = sin(t * 1.6 + i) * 2;
-    const hot = dragItem && dist(dragItem.x, dragItem.y, s.x, s.y) < 46 && dragItem.stage === 'drag';
-    noStroke();
-    fill(255, 255, 255, hot ? 235 : 150);
-    ellipse(s.x, s.y + bob, 78, 78);
-    stroke('#f0ddc9');
-    strokeWeight(1.5);
-    noFill();
-    ellipse(s.x, s.y + bob, 78, 78);
-    noStroke();
-    drawFood(FOODS[i], s.x, s.y + bob, 44, false, 0, t, i);
-  }
-
-  // label
-  fill(PAL.ink);
-  textAlign(CENTER, TOP);
-  textSize(13);
-  text('SKAFFERI', SHELF.x + SHELF.w / 2, SHELF.y + SHELF.h + 8);
-}
-
-// ============================================================
-//  CUTTING BOARD
-// ============================================================
-function drawBoardStation(t) {
-  // legs
-  noStroke();
-  fill('#c08d54');
-  rect(BOARD.x + 26, BOARD.y + BOARD.h - 8, 18, 34, 6);
-  rect(BOARD.x + BOARD.w - 44, BOARD.y + BOARD.h - 8, 18, 34, 6);
-
-  // board body
-  fill(0, 0, 0, 16);
-  rect(BOARD.x + 4, BOARD.y + 8, BOARD.w, BOARD.h, 22);
-  fill(PAL.board);
-  rect(BOARD.x, BOARD.y, BOARD.w, BOARD.h, 22);
-  fill('#e8b97f');
-  rect(BOARD.x + 10, BOARD.y + 10, BOARD.w - 20, BOARD.h - 26, 16);
-  // grip hole
-  fill(PAL.board);
-  ellipse(BOARD.x + BOARD.w - 26, BOARD.y + 26, 16, 16);
-  fill('#b98246');
-  ellipse(BOARD.x + BOARD.w - 26, BOARD.y + 26, 9, 9);
-
-  // wood grain
-  stroke('#d8a468');
-  strokeWeight(1);
-  noFill();
-  for (let i = 0; i < 3; i++) {
-    arc(BOARD.x + BOARD.w / 2, BOARD.y + BOARD.h / 2, 150 + i * 26, 60 + i * 20, PI * 0.15, PI * 0.85);
-  }
-  noStroke();
-
-  // faint label
-  fill(PAL.counterEdge);
-  textAlign(CENTER, TOP);
-  textSize(12);
-  text('SKÄRBRÄDA', BOARD.x + BOARD.w / 2, BOARD.y + BOARD.h + 12);
-}
-
-// ============================================================
-//  STOVE + PAN
-// ============================================================
-function drawStove(t) {
-  // hob
-  fill(0, 0, 0, 18);
-  rect(STOVE.x + 5, STOVE.y + 8, STOVE.w, STOVE.h, 26);
-  fill(PAL.stove);
-  rect(STOVE.x, STOVE.y, STOVE.w, STOVE.h, 26);
-  fill(PAL.stoveDark);
-  rect(STOVE.x + 14, STOVE.y + 14, STOVE.w - 28, STOVE.h - 28, 20);
-
-  // burner rings under the pan
-  const cxp = PAN.x, cyp = PAN.y;
-  noFill();
-  stroke('#6f7b88');
-  strokeWeight(2);
-  for (let r = PAN.r + 22; r > PAN.r - 6; r -= 16) ellipse(cxp, cyp, r * 2, r * 2);
-  noStroke();
-
-  // flames peeking out
-  const cooking = items.some(i => i.stage === 'pan');
-  for (let k = 0; k < 7; k++) {
-    const a = (k / 7) * TAU + t * 0.8;
-    const fl = cooking ? 10 + sin(t * 9 + k) * 5 : 5;
-    fill(cooking ? '#ff9a3c' : '#8a939f');
-    ellipse(cxp + cos(a) * (PAN.r + 34), cyp + sin(a) * (PAN.r + 34), fl, fl * 1.6);
-  }
-
-  // pan shadow + pan
-  fill(0, 0, 0, 30);
-  ellipse(cxp + 6, cyp + 12, PAN.r * 2.1, PAN.r * 1.5);
-  // handle
-  push();
-  translate(cxp + PAN.r * 0.86, cyp + PAN.r * 0.5);
-  rotate(0.5);
-  fill(PAL.panRim);
-  rect(0, -12, 74, 24, 12);
-  pop();
-  fill(PAL.pan);
-  ellipse(cxp, cyp, PAN.r * 2, PAN.r * 1.82);
-  fill('#2b3540');
-  ellipse(cxp, cyp - 2, PAN.r * 1.68, PAN.r * 1.5);
-  noFill();
-  stroke(PAL.panRim);
-  strokeWeight(7);
-  ellipse(cxp, cyp, PAN.r * 2, PAN.r * 1.82);
-  noStroke();
-
-  fill(PAL.counterEdge);
-  textAlign(CENTER, TOP);
-  textSize(12);
-  text('PANNA', STOVE.x + STOVE.w / 2, STOVE.y + STOVE.h + 14);
-}
-
-// ============================================================
-//  PLATE
-// ============================================================
-function drawPlate(t) {
-  noStroke();
-  fill(0, 0, 0, 18);
-  ellipse(PLATE.x + 4, PLATE.y + 14, PLATE.r * 2.1, PLATE.r * 1.1);
-  fill(PAL.plate);
-  ellipse(PLATE.x, PLATE.y, PLATE.r * 2, PLATE.r * 1.12);
-  fill(PAL.plateRim);
-  ellipse(PLATE.x, PLATE.y + 2, PLATE.r * 1.55, PLATE.r * 0.86);
-  fill('#ffffff');
-  ellipse(PLATE.x, PLATE.y, PLATE.r * 1.5, PLATE.r * 0.82);
-  // shine
-  fill(255, 255, 255, 120);
-  ellipse(PLATE.x - PLATE.r * 0.3, PLATE.y - PLATE.r * 0.16, 46, 12);
-
-  fill(PAL.counterEdge);
-  textAlign(CENTER, TOP);
-  textSize(12);
-  text('TALLRIK', PLATE.x, PLATE.y + PLATE.r * 0.75);
-}
-
-// ============================================================
-//  CHEF
-// ============================================================
-function drawChef(t) {
-  const bob = sin(t * 1.5) * 2.5;
-  const cx = CHEF.x, cy = CHEF.y + bob;
-  const chewing = chef.chew > 0;
-
-  // shadow
-  noStroke();
-  fill(0, 0, 0, 18);
-  ellipse(cx, cy + CHEF.h * 0.52, CHEF.w * 0.9, 34);
-
-  // body blob
-  fill('#7bcbb6');
-  ellipse(cx + 3, cy + 4, CHEF.w, CHEF.h);
-  fill(PAL.mint);
-  ellipse(cx, cy, CHEF.w, CHEF.h);
-
-  // apron
-  fill('#fff1e2');
-  beginShape();
-  vertex(cx - 52, cy + 34);
-  vertex(cx + 52, cy + 34);
-  vertex(cx + 62, cy + CHEF.h * 0.5);
-  vertex(cx - 62, cy + CHEF.h * 0.5);
-  endShape(CLOSE);
-  fill('#f2ddc9');
-  rect(cx - 16, cy + 40, 32, 10, 4);
-
-  // arms on counter
-  fill('#7bcbb6');
-  ellipse(cx - CHEF.w * 0.5, cy + 40, 54, 34);
-  ellipse(cx + CHEF.w * 0.5, cy + 40, 54, 34);
-
-  // hat
-  fill('#fffaf4');
-  rect(cx - 52, cy - CHEF.h * 0.52 - 6, 104, 22, 10);
-  ellipse(cx - 30, cy - CHEF.h * 0.52 - 18, 56, 50);
-  ellipse(cx + 30, cy - CHEF.h * 0.52 - 18, 56, 50);
-  ellipse(cx, cy - CHEF.h * 0.52 - 30, 62, 52);
-  fill('#efe3d6');
-  rect(cx - 52, cy - CHEF.h * 0.52 + 4, 104, 5, 3);
-
-  // cheeks
-  fillA(PAL.blush, 150);
-  ellipse(cx - 52, cy + 14, 30, 18);
-  ellipse(cx + 52, cy + 14, 30, 18);
-
-  // eyes
-  const blinkNow = millis() > chef.nextBlink;
-  if (blinkNow && millis() > chef.nextBlink + 140) {
-    chef.nextBlink = millis() + random(1800, 4200);
-  }
-  const eyesClosed = blinkNow || chef.mood === 'yuck';
-  let lookX = 0, lookY = 0;
-  if (dragItem) {
-    const a = atan2(dragItem.y - cy, dragItem.x - cx);
-    lookX = cos(a) * 5; lookY = sin(a) * 4;
-  }
-  for (const sgn of [-1, 1]) {
-    const ex = cx + sgn * 34, ey = cy - 12;
-    if (eyesClosed) {
-      stroke(PAL.ink); strokeWeight(4); noFill();
-      arc(ex, ey, 30, 22, PI * 1.1, PI * 1.9);
-      noStroke();
-    } else {
-      fill('#ffffff');
-      ellipse(ex, ey, 34, 36);
-      fill(PAL.ink);
-      ellipse(ex + lookX, ey + lookY, 17, 19);
-      fillA('#ffffff', 200);
-      ellipse(ex + lookX - 4, ey + lookY - 5, 5, 5);
-    }
-  }
-
-  // brows
-  stroke(PAL.ink); strokeWeight(3); noFill();
-  if (chef.mood === 'yuck') {
-    line(cx - 48, cy - 40, cx - 24, cy - 32);
-    line(cx + 48, cy - 40, cx + 24, cy - 32);
-  } else if (chef.mood === 'happy') {
-    arc(cx - 34, cy - 34, 26, 14, PI * 1.15, PI * 1.85);
-    arc(cx + 34, cy - 34, 26, 14, PI * 1.15, PI * 1.85);
-  } else {
-    line(cx - 46, cy - 34, cx - 22, cy - 34);
-    line(cx + 46, cy - 34, cx + 22, cy - 34);
-  }
-  noStroke();
-
-  // mouth
-  const my = cy + 34;
-  if (chewing) {
-    fill('#5b3a32');
-    const open = 8 + abs(sin(chef.chew * 14)) * 22;
-    ellipse(MOUTH.x - 0, my, 54, open + 10);
-    fill('#e0707a');
-    ellipse(MOUTH.x, my + open * 0.35, 26, 12);
-  } else if (chef.mood === 'yuck') {
-    stroke(PAL.ink); strokeWeight(4); noFill();
-    beginShape();
-    vertex(cx - 26, my);
-    bezierVertex(cx - 12, my - 10, cx + 12, my + 10, cx + 26, my);
-    endShape();
-    noStroke();
-    // sweat drop
-    fill('#8fc9f0');
-    ellipse(cx + 58, cy - 32, 10, 14);
-  } else if (chef.mood === 'happy') {
-    fill('#5b3a32');
-    arc(cx, my - 4, 56, 44, 0, PI);
-    fill('#e0707a');
-    arc(cx, my + 2, 34, 20, 0, PI);
-  } else {
-    stroke(PAL.ink); strokeWeight(4); noFill();
-    arc(cx, my - 2, 44, 26, PI * 0.08, PI * 0.92);
-    noStroke();
-  }
-
-  // feed zone hint while dragging
-  if (dragItem) {
-    const near = dist(dragItem.x, dragItem.y, MOUTH.x, MOUTH.y) < MOUTH.r + 20;
-    noFill();
-    stroke(255, 255, 255, near ? 230 : 110);
-    strokeWeight(near ? 5 : 3);
-    drawingContext.setLineDash([10, 9]);
-    ellipse(MOUTH.x, MOUTH.y - 8, MOUTH.r * 2.1, MOUTH.r * 1.7);
-    drawingContext.setLineDash([]);
-    noStroke();
-  }
-}
-
-// ============================================================
-//  FOOD DRAWING
-// ============================================================
-function drawFood(type, x, y, s, chopped, cookT, t, seed = 0) {
-  push();
-  translate(x, y);
-  if (chopped) {
-    // bite-size pieces: food-coloured chunks with a pale cut face
-    const base = FOOD_COLORS[type] || '#f0a04b';
-    const offs = [[-0.4, 0.14, -0.55], [0.34, -0.12, 0.62], [0.02, 0.4, 0.18], [-0.16, -0.3, 1.05]];
-    offs.forEach(([dx, dy, rot], i) => {
-      push();
-      translate(dx * s * 0.85, dy * s * 0.7 + sin(t * 2 + seed + i) * 1.2);
-      rotate(rot);
-      fill(base);
-      ellipse(0, 0, s * 0.5, s * 0.4);
-      fillA('#ffffff', 105);
-      ellipse(-s * 0.06, -s * 0.07, s * 0.3, s * 0.2);
-      strokeA('#4a3f39', 55);
-      strokeWeight(1.4);
-      line(-s * 0.2, s * 0.02, s * 0.2, s * 0.02);
-      noStroke();
-      if (cookT > 0) {
-        fillA('#c97a2b', min(120, cookT * 120));
-        ellipse(0, 0, s * 0.5, s * 0.4);
-      }
-      pop();
-    });
-  } else {
-    drawFoodShape(type, s, cookT);
-  }
-  pop();
-}
-
-function drawFoodShape(type, s, cookT) {
-  const k = s / 44;   // reference size
-  noStroke();
-
-  if (type === 'banana') {
-    fill('#f7c948');
-    noFill();
-    stroke('#f2c02f');
-    strokeWeight(15 * k);
-    strokeCap(ROUND);
-    arc(0, 0, s * 1.05, s * 1.15, PI * 1.12, PI * 1.88);
-    noStroke();
-    fill('#8a5a2b');
-    ellipse(-s * 0.5, s * 0.11, 6 * k, 6 * k);
-    fill('#ffe38a');
-    noFill(); stroke('#ffe38a'); strokeWeight(4 * k);
-    arc(0, s * 0.02, s * 0.9, s * 0.95, PI * 1.2, PI * 1.75);
-    noStroke();
-  } else if (type === 'tomato') {
-    fill('#e1492f');
-    ellipse(0, s * 0.06, s * 0.98, s * 0.92);
-    fill('#c93b26');
-    ellipse(s * 0.18, s * 0.16, s * 0.5, s * 0.4);
-    fill('#ff8a72');
-    ellipse(-s * 0.22, -s * 0.14, s * 0.24, s * 0.18);
-    // leaves
-    fill('#4f9d5d');
-    for (let i = 0; i < 5; i++) {
-      push();
-      rotate(i * TAU / 5);
-      ellipse(0, -s * 0.2, s * 0.22, s * 0.36);
-      pop();
-    }
-    fill('#3c7a49');
-    ellipse(0, -s * 0.42, s * 0.12, s * 0.12);
-  } else if (type === 'carrot') {
-    fill('#f08a2c');
-    beginShape();
-    vertex(-s * 0.2, -s * 0.3);
-    vertex(s * 0.2, -s * 0.3);
-    vertex(s * 0.04, s * 0.5);
-    endShape(CLOSE);
-    fill('#ffab5e');
-    ellipse(-s * 0.05, -s * 0.1, s * 0.16, s * 0.4);
-    // tops
-    fill('#5fa85f');
-    for (const [dx, rot] of [[-0.14, -0.3], [0, 0], [0.14, 0.3]]) {
-      push();
-      translate(dx * s, -s * 0.34);
-      rotate(rot);
-      ellipse(0, -s * 0.14, s * 0.14, s * 0.34);
-      pop();
-    }
-  } else if (type === 'egg') {
-    fill('#fff6e8');
-    ellipse(0, 0, s * 0.8, s * 1.02);
-    fill('#f0e0cb');
-    ellipse(-s * 0.14, -s * 0.2, s * 0.16, s * 0.1);
-    ellipse(s * 0.12, s * 0.18, s * 0.1, s * 0.08);
-    fill('#ffffff');
-    ellipse(-s * 0.16, -s * 0.26, s * 0.2, s * 0.26);
-  } else if (type === 'cheese') {
-    fill('#f6c453');
-    beginShape();
-    vertex(-s * 0.46, s * 0.24);
-    vertex(s * 0.46, s * 0.24);
-    vertex(s * 0.46, -s * 0.14);
-    vertex(-s * 0.06, -s * 0.36);
-    endShape(CLOSE);
-    fill('#ffe08a');
-    beginShape();
-    vertex(-s * 0.46, s * 0.24);
-    vertex(-s * 0.46, s * 0.05);
-    vertex(-s * 0.06, -s * 0.36);
-    vertex(s * 0.46, -s * 0.14);
-    vertex(s * 0.46, -s * 0.05);
-    vertex(-s * 0.06, -s * 0.26);
-    endShape(CLOSE);
-    fill('#e0a83a');
-    ellipse(-s * 0.1, s * 0.06, s * 0.14, s * 0.1);
-    ellipse(s * 0.2, s * 0.12, s * 0.1, s * 0.08);
-    ellipse(s * 0.05, -s * 0.08, s * 0.09, s * 0.07);
-  } else if (type === 'broccoli') {
-    stroke('#4a8a4a');
-    strokeWeight(s * 0.16);
-    strokeCap(ROUND);
-    line(0, s * 0.1, 0, s * 0.48);
-    noStroke();
-    fill('#4f9d5d');
-    ellipse(0, -s * 0.12, s * 0.95, s * 0.78);
-    fill('#63b96d');
-    ellipse(-s * 0.2, -s * 0.24, s * 0.42, s * 0.4);
-    ellipse(s * 0.18, -s * 0.2, s * 0.46, s * 0.44);
-    ellipse(0, -s * 0.02, s * 0.44, s * 0.4);
-    fill('#3f8449');
-    ellipse(s * 0.3, s * 0.02, s * 0.22, s * 0.2);
-  }
-
-  // cooked overlay
-  if (cookT > 0) {
-    const a = min(0.42, cookT * 0.42);
-    fill('#c97a2b');
-    drawingContext.globalAlpha = a;
-    ellipse(0, s * 0.02, s * 0.95, s * 0.9);
-    drawingContext.globalAlpha = 1;
-    if (cookT > 0.75) {
-      stroke('#8a5a2b');
-      strokeWeight(max(1, s * 0.05));
-      line(-s * 0.24, -s * 0.14, s * 0.16, s * 0.14);
-      line(-s * 0.12, -s * 0.22, s * 0.26, s * 0.06);
-      noStroke();
-    }
-    if (cookT >= 1) {
-      noFill();
-      stroke(255, 215, 120, 200);
-      strokeWeight(2.5);
-      ellipse(0, 0, s * 1.15 + sin(millis() / 160) * 3, s * 1.1);
-      noStroke();
-    }
-  }
-}
-
-// ============================================================
-//  ITEMS
-// ============================================================
-function drawItems(t) {
-  // board items first, then pan, then plate (rough depth order)
-  const order = { board: 0, pan: 1, plate: 2, feeding: 3 };
-  const list = items.filter(i => i !== dragItem).slice().sort((a, b) => order[a.stage] - order[b.stage]);
-  for (const it of list) {
-    if (it.stage === 'feeding') { drawFeeding(it); continue; }
-    const s = it.chopped ? 44 : 52;
-    drawFood(it.type, it.x, it.y + (it.chopped ? 0 : sin(t * 2 + it.seed) * 1.5), s, it.chopped, it.cookT, t, it.seed);
-    // chop animation knife
-    if (it.stage === 'board' && !it.chopped) {
-      const p = constrain((millis() - it.landed) / 650, 0, 1);
-      if (p > 0.15) drawKnife(it.x, it.y, p);
-    }
-    // steam from pan
-    if (it.stage === 'pan' && it.cookT > 0.12 && millis() - it.lastSteam > 240) {
-      it.lastSteam = millis();
-      steam.push({ x: it.x + random(-14, 14), y: it.y - 12, r: random(7, 16), life: 1, vy: random(-0.7, -0.3), drift: random(-0.25, 0.25) });
-      if (random() < 0.35) sizzle();
-    }
-    // ready sparkle
-    if (it.cookT >= 1) {
-      const a = millis() / 300 + it.seed;
-      fill(255, 240, 170, 210);
-      star(it.x + cos(a) * 38, it.y + sin(a) * 30, 5, 9, 4);
-    }
-  }
-}
-
-function drawKnife(x, y, p) {
-  const swing = sin(p * PI * 3.2) * 0.5;
-  push();
-  translate(x + 34, y - 64);
-  rotate(-0.7 + swing);
-  // blade
-  fill('#d9e2e8');
-  beginShape();
-  vertex(0, -10);
-  vertex(74, -4);
-  vertex(80, 10);
-  vertex(0, 16);
-  endShape(CLOSE);
-  fillA('#ffffff', 180);
-  beginShape();
-  vertex(6, -6);
-  vertex(70, 0);
-  vertex(60, 6);
-  vertex(6, 4);
-  endShape(CLOSE);
-  // handle
-  fill('#5b4a42');
-  rect(-44, -9, 46, 24, 8);
-  fill('#7a655a');
-  rect(-38, -5, 34, 8, 4);
-  pop();
-}
-
-function drawFeeding(it) {
-  const p = it.t;
-  const mx = MOUTH.x, my = MOUTH.y - 6;
-  const x = lerp(it.fromX, mx, easeIn(p));
-  const y = lerp(it.fromY, my, easeIn(p));
-  const s = lerp(40, 12, p);
-  drawFood(it.type, x, y, s, it.chopped, it.cookT, millis() / 1000, it.seed);
-}
-
-const easeIn = p => p * p;
-
-// p5 1.11 chokes on fill('#hex', alpha) — build the color with alpha explicitly
-function fillA(hex, a) { const c = color(hex); c.setAlpha(a); fill(c); }
-function strokeA(hex, a) { const c = color(hex); c.setAlpha(a); stroke(c); }
-
-function drawDraggedFood(t) {
-  const it = dragItem;
-  const s = it.chopped ? 58 : 66;
-  // soft shadow
-  noStroke();
-  fill(0, 0, 0, 26);
-  ellipse(it.x + 8, it.y + 22, s * 0.9, s * 0.3);
-  drawFood(it.type, it.x, it.y, s, it.chopped, it.cookT, t, it.seed);
-}
-
-function updateItems(t) {
-  for (const it of items) {
-    it.seed = it.seed ?? random(100);
-    if (it.stage === 'board' && !it.chopped && millis() - it.landed > 650) {
-      it.chopped = true;
-      chopSound();
-      const c = FOOD_COLORS[it.type];
-      for (let i = 0; i < 8; i++) {
-        crumbs.push({ x: it.x, y: it.y, vx: random(-3, 3), vy: random(-4.5, -1), life: 1, col: c, r: random(3, 6) });
-      }
-    }
-    if (it.stage === 'pan' && it !== dragItem) {
-      it.cookT = min(1.25, it.cookT + deltaTime / 1500);
-      // keep pieces neatly inside pan
-      const target = it.slotPos;
-      it.x = lerp(it.x, target.x, 0.12);
-      it.y = lerp(it.y, target.y, 0.12);
-    }
-    if (it.stage === 'feeding') {
-      it.t += deltaTime / 520;
-      if (it.t >= 1) { finishFeeding(it); }
-    }
-  }
-  items = items.filter(i => i.stage !== 'gone');
-
-  if (chef.chew > 0) chef.chew -= deltaTime / 1000;
-  if (chef.moodT > 0) {
-    chef.moodT -= deltaTime;
-    if (chef.moodT <= 0) chef.mood = 'idle';
-  }
-}
-
-function slotInPan() {
-  const used = items.filter(i => i.stage === 'pan').length;
-  const a = used * 1.7 + 0.4;
-  const r = 30 + (used % 2) * 16;
-  return { x: PAN.x + cos(a) * r, y: PAN.y + sin(a) * r * 0.8 };
-}
-
-// ============================================================
-//  PARTICLES
-// ============================================================
-function drawSteam() {
-  noStroke();
-  for (const p of steam) {
-    fill(255, 255, 255, p.life * 150);
-    ellipse(p.x, p.y, p.r * (1.6 - p.life * 0.6), p.r * (1.6 - p.life * 0.6));
-  }
-}
-
-function updateSteam() {
-  for (let i = steam.length - 1; i >= 0; i--) {
-    const p = steam[i];
-    p.y += p.vy;
-    p.x += p.drift + sin(p.y / 26) * 0.35;
-    p.life -= 0.011;
-    if (p.life <= 0) steam.splice(i, 1);
-  }
-}
-
-function updateCrumbs() {
-  noStroke();
-  for (let i = crumbs.length - 1; i >= 0; i--) {
-    const c = crumbs[i];
-    c.x += c.vx; c.y += c.vy;
-    c.vy += 0.22; c.vx *= 0.99;
-    c.life -= 0.022;
-    if (c.life <= 0) { crumbs.splice(i, 1); continue; }
-    fill(c.col);
-    drawingContext.globalAlpha = c.life;
-    rect(c.x, c.y, c.r, c.r, 2);
-    drawingContext.globalAlpha = 1;
-  }
-}
-
-function updateHearts(t) {
-  for (let i = hearts.length - 1; i >= 0; i--) {
-    const h = hearts[i];
-    h.y -= 0.7;
-    h.x += sin(t * 3 + h.seed) * 0.6;
-    h.life -= 0.008;
-    if (h.life <= 0) { hearts.splice(i, 1); continue; }
-    drawingContext.globalAlpha = h.life;
-    fill(h.col);
-    heartShape(h.x, h.y, h.s);
-    drawingContext.globalAlpha = 1;
-  }
-}
-
-function heartShape(x, y, s) {
-  push();
-  translate(x, y);
-  scale(s / 16);
-  beginShape();
-  vertex(0, 5);
-  bezierVertex(-11, -3, -8, -14, 0, -7);
-  bezierVertex(8, -14, 11, -3, 0, 5);
-  endShape(CLOSE);
-  pop();
-}
-
-function star(x, y, r1, r2, n) {
-  push();
-  translate(x, y);
-  beginShape();
-  for (let i = 0; i < n * 2; i++) {
-    const r = i % 2 === 0 ? r1 : r2 * 0.42;
-    const a = (i / (n * 2)) * TAU - PI / 2;
-    vertex(cos(a) * r, sin(a) * r);
-  }
-  endShape(CLOSE);
-  pop();
-}
-
-// ============================================================
-//  RESET BUTTON
-// ============================================================
-function drawReset(t) {
-  noStroke();
-  fill(255, 255, 255, 190);
-  ellipse(RESET.x, RESET.y, RESET.r * 2, RESET.r * 2);
-  stroke(PAL.ink);
-  strokeWeight(3.2);
-  noFill();
-  arc(RESET.x, RESET.y, 26, 26, PI * 0.35, PI * 1.85);
-  noStroke();
-  fill(PAL.ink);
-  push();
-  translate(RESET.x + 11, RESET.y - 12);
-  rotate(0.7);
-  triangle(0, -7, 9, 0, 0, 7);
-  pop();
-}
-
-// ============================================================
-//  INPUT
-// ============================================================
-function onDown(px, py) {
-  const p = toWorld(px, py);
-  unlockAudio();
-
-  // reset
-  if (dist(p.x, p.y, RESET.x, RESET.y) < RESET.r + 6) { resetKitchen(); return; }
-
-  // grab an existing item (top-most)
-  for (let i = items.length - 1; i >= 0; i--) {
-    const it = items[i];
-    if (it.stage === 'feeding' || it.stage === 'gone') continue;
-    const s = it.chopped ? 44 : 52;
-    if (dist(p.x, p.y, it.x, it.y) < s * 0.62 + 8) {
-      dragItem = it;
-      dragItem.prevStage = it.stage;
-      dragOff = { x: it.x - p.x, y: it.y - p.y };
-      return;
-    }
-  }
-
-  // pull a fresh food from the shelf
-  for (let i = 0; i < SLOTS.length; i++) {
-    const s = SLOTS[i];
-    if (dist(p.x, p.y, s.x, s.y) < 42) {
-      const it = makeItem(FOODS[i], s.x, s.y);
-      it.stage = 'drag';
-      it.fromShelf = true;
-      items.push(it);
-      dragItem = it;
-      dragOff = { x: 0, y: -10 };
-      popSound();
-      return;
-    }
-  }
-}
-
-function onMove(px, py) {
-  if (!dragItem) return;
-  const p = toWorld(px, py);
-  dragItem.x = p.x + dragOff.x;
-  dragItem.y = p.y + dragOff.y;
-}
-
-function onUp(px, py) {
-  if (!dragItem) return;
-  const it = dragItem;
-  const p = toWorld(px, py);
-  dragItem = null;
-
-  // feed the chef
-  if (dist(it.x, it.y, MOUTH.x, MOUTH.y + 2) < MOUTH.r + 14 || dist(p.x, p.y, MOUTH.x, MOUTH.y + 2) < MOUTH.r + 14) {
-    startFeeding(it);
-    return;
-  }
-
-  // pan
-  if (dist(p.x, p.y, PAN.x, PAN.y) < PAN.r * 1.02 || dist(it.x, it.y, PAN.x, PAN.y) < PAN.r * 0.9) {
-    it.stage = 'pan';
-    it.slotPos = slotInPan();
-    it.x = it.slotPos.x; it.y = it.slotPos.y;
-    it.landed = millis();
-    popSound();
-    return;
-  }
-
-  // cutting board
-  if (p.x > BOARD.x - 20 && p.x < BOARD.x + BOARD.w + 20 && p.y > BOARD.y - 30 && p.y < BOARD.y + BOARD.h + 30) {
-    it.stage = 'board';
-    it.x = constrain(p.x, BOARD.x + 34, BOARD.x + BOARD.w - 34);
-    it.y = constrain(p.y, BOARD.y + 34, BOARD.y + BOARD.h - 30);
-    it.landed = millis();
-    return;
-  }
-
-  // plate
-  if (dist(p.x, p.y, PLATE.x, PLATE.y) < PLATE.r * 1.02) {
-    it.stage = 'plate';
-    const n = items.filter(i => i.stage === 'plate').length;
-    it.x = PLATE.x + cos(n * 2.1) * 26;
-    it.y = PLATE.y + sin(n * 2.1) * 12;
-    return;
-  }
-
-  // dropped nowhere → back to shelf (poof)
-  it.stage = 'gone';
-}
-
-function makeItem(type, x, y) {
-  return {
-    type, x, y, stage: 'shelf',
-    chopped: false, cookT: 0,
-    landed: millis(), seed: random(100), lastSteam: 0, t: 0,
-  };
-}
-
-function startFeeding(it) {
-  it.stage = 'feeding';
-  it.t = 0;
-  it.fromX = it.x; it.fromY = it.y;
-  chef.nextBlink = millis() + 999999;   // eyes open for the bite
-  chompSound();
-}
-
-function finishFeeding(it) {
-  it.stage = 'gone';
-  chef.chew = 0.85;
-  chef.fed++;
-  const good = it.cookT >= 0.85;
-  if (good) {
-    chef.mood = 'happy'; chef.moodT = 1900;
-    yumSound();
-    for (let i = 0; i < 6; i++) {
-      hearts.push({
-        x: MOUTH.x + random(-50, 50), y: MOUTH.y - 40,
-        s: random(22, 40), life: 1, col: random(['#ff8fa3', '#ffb3c1', '#f76c8b']),
-        seed: random(10),
-      });
-    }
-  } else {
-    chef.mood = 'yuck'; chef.moodT = 1700;
-    yuckSound();
-    for (let i = 0; i < 5; i++) {
-      crumbs.push({ x: MOUTH.x + random(-30, 30), y: MOUTH.y + 10, vx: random(-2.5, 2.5), vy: random(-3, -1), life: 1, col: '#c9d8b8', r: random(3, 5) });
-    }
-  }
-}
-
-function resetKitchen() {
-  items = []; hearts = []; crumbs = []; steam = []; dragItem = null;
-  chef.chew = 0; chef.mood = 'idle'; chef.moodT = 0; chef.fed = 0;
-  popSound();
-}
-
-// ============================================================
-//  DROP HINTS
-// ============================================================
-function drawDropHints(t) {
-  const zones = [
-    { x: BOARD.x + BOARD.w / 2, y: BOARD.y + BOARD.h / 2, w: BOARD.w + 20, h: BOARD.h + 24, r: 30 },
-    { x: PAN.x, y: PAN.y, rx: PAN.r + 12, ry: PAN.r * 0.95 },
-    { x: PLATE.x, y: PLATE.y, rx: PLATE.r + 4, ry: PLATE.r * 0.62 },
-  ];
-  noFill();
-  for (const z of zones) {
-    const d = dist(dragItem.x, dragItem.y, z.x, z.y);
-    const hot = d < (z.rx ?? 120);
-    stroke(255, 255, 255, hot ? 220 : 90);
-    strokeWeight(hot ? 4 : 2.4);
-    drawingContext.setLineDash([9, 10]);
-    if (z.w) rect(z.x - z.w / 2, z.y - z.h / 2, z.w, z.h, z.r);
-    else ellipse(z.x, z.y, z.rx * 2, z.ry * 2);
-    drawingContext.setLineDash([]);
-  }
-  noStroke();
-}
-
-// ============================================================
-//  SOUND
-// ============================================================
-function unlockAudio() {
-  if (!audioCtx) {
-    try {
-      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      noiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.3, audioCtx.sampleRate);
-      const d = noiseBuf.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    } catch (e) { audioCtx = null; }
-  } else if (audioCtx.state === 'suspended') {
-    audioCtx.resume();
-  }
-}
-
-function tone(freq, dur, type = 'sine', vol = 0.07, delay = 0, slide = null) {
-  if (!audioCtx) return;
-  try {
-    const t0a = audioCtx.currentTime + delay;
-    const o = audioCtx.createOscillator();
-    const g = audioCtx.createGain();
-    o.type = type;
-    o.frequency.setValueAtTime(freq, t0a);
-    if (slide) o.frequency.exponentialRampToValueAtTime(slide, t0a + dur);
-    g.gain.setValueAtTime(0.0001, t0a);
-    g.gain.exponentialRampToValueAtTime(vol, t0a + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0a + dur);
-    o.connect(g).connect(audioCtx.destination);
-    o.start(t0a); o.stop(t0a + dur + 0.03);
-  } catch (e) {}
-}
-
-function noiseHit(dur = 0.09, freq = 1800, vol = 0.05, delay = 0) {
-  if (!audioCtx || !noiseBuf) return;
-  try {
-    const t0a = audioCtx.currentTime + delay;
-    const src = audioCtx.createBufferSource();
-    src.buffer = noiseBuf;
-    const bp = audioCtx.createBiquadFilter();
-    bp.type = 'bandpass'; bp.frequency.value = freq; bp.Q.value = 1.2;
-    const g = audioCtx.createGain();
-    g.gain.setValueAtTime(vol, t0a);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0a + dur);
-    src.connect(bp).connect(g).connect(audioCtx.destination);
-    src.start(t0a); src.stop(t0a + dur + 0.02);
-  } catch (e) {}
-}
-
-const chopSound = () => { noiseHit(0.07, 2600, 0.10); tone(220, 0.08, 'square', 0.04, 0.01, 130); };
-const sizzle = () => noiseHit(0.12, 5200, 0.022);
-const popSound = () => tone(620, 0.09, 'sine', 0.05, 0, 940);
-const chompSound = () => { tone(190, 0.09, 'square', 0.05, 0, 120); tone(160, 0.1, 'square', 0.04, 0.1, 100); };
-const yumSound = () => { tone(660, 0.12, 'triangle', 0.06); tone(880, 0.14, 'triangle', 0.06, 0.1); tone(1180, 0.18, 'triangle', 0.05, 0.2); };
-const yuckSound = () => { tone(420, 0.22, 'sawtooth', 0.05, 0, 150); tone(300, 0.25, 'sawtooth', 0.04, 0.12, 110); };
-
-// ============================================================
-//  EVENT WIRING (mouse + touch, one path)
-// ============================================================
-let touchActive = false;
-
-function mousePressed() { onDown(mouseX, mouseY); return false; }
-function mouseDragged() { onMove(mouseX, mouseY); return false; }
-function mouseReleased() { onUp(mouseX, mouseY); return false; }
-
-function touchStarted() { touchActive = true; if (touches.length) onDown(touches[0].x, touches[0].y); return false; }
-function touchMoved() { if (touches.length) onMove(touches[0].x, touches[0].y); return false; }
-function touchEnded() { if (touches.length) onUp(touches[0].x, touches[0].y); else onUp(mouseX, mouseY); touchActive = false; return false; }
-</script>
+<!-- Start: for the child at the top, for the adult folded at the bottom -->
+<section class="skarm" id="start">
+  <div class="topp"><span class="fyll"></span>
+    <button class="rund" id="ljud1" type="button" aria-label="Ljud på" aria-pressed="true">🔊</button>
+  </div>
+  <div class="in mitt">
+    <img class="start-kotten" src="kotten/hej.svg" alt="Kotten vinkar" width="120" height="120">
+    <h1>Kotten lagar mat</h1>
+    <p class="ingress">Följ receptet, ett steg i taget – och laga mat med Kotten!</p>
+    <button class="stor" id="spela" type="button">Spela</button>
+    <div class="nivaer" id="nivaer" aria-label="Välj nivå"></div>
+    <p class="for">Förskoleklass–åk 2, hem- och konsumentkunskap. En runda är fyra rätter och tar ungefär fem minuter.</p>
+    <details class="vuxen">
+      <summary>För dig som är vuxen</summary>
+      <p><b>Lgr22, hem- och konsumentkunskap åk 1–6:</b> ”Enkla instruktioner och recept. Hur de kan läsas och följas samt vanliga begrepp för matlagning.” (HKK.1-6.1.3) och ”Hygien och livsmedelssäkerhet i samband med hantering, tillagning och förvaring av livsmedel.” (HKK.1-6.1.6)</p>
+      <p><b>Lgr22, matematik åk 1–3:</b> ”Entydiga stegvisa instruktioner och hur de konstrueras, beskrivs och följs som grund för programmering. Hur symboler används vid stegvisa instruktioner.” (MA.1-3.2.4)</p>
+      <p><b>Vad appen tränar:</b> att läsa ett recept med bilder och göra stegen i rätt ordning – tvätta händerna, skölja, skära, steka, grädda och servera. Nivå 1: Kotten visar vilket steg som är nu. Nivå 2: barnet läser receptet själv. Nivå 3: receptet vänds och barnet gör stegen ur minnet. Nivå 4: barnet skriver receptet genom att lägga stegen i ordning, och Kotten lagar efter det – som ett första program.</p>
+      <p><b>Hur den fungerar:</b> varje steg är en bild av saken och platsen den ska till. Gör barnet ett steg för tidigt säger Kotten vilket steg som kommer först och varför (”Först sköljer vi tomaten. Då försvinner smuts och jord.”). Ett fel kostar ingenting. Allt Kotten säger står också i text, så appen fungerar med ljudet avstängt. Nivån sparas bara på den här enheten.</p>
+      <p><b>Bilder:</b> ritade för appen med Shipholms bildverktyg. Kotten är Skolappars figur.</p>
+      <p><b>Röst:</b> OmniVoice (k2-fsa, CC BY-NC). Built with Higgs Materials licensed from Boson AI USA, Inc., Copyright Boson AI USA, Inc., All Rights Reserved and Meta Llama 3 licensed under the Meta Llama 3 Community License, Copyright Meta Platforms, Inc., All Rights Reserved.</p>
+      <p>Inga konton, ingen reklam, inga uppgifter om barn.</p>
+      <p><a href="https://www.skolappar.org/app/lilla-koket">Mer om appen på Skolappar</a></p>
+    </details>
+    <p class="fot" id="version"></p>
+    <p class="fot">Röst: OmniVoice · CC BY-NC</p>
+  </div>
+</section>
+
+<!-- The kitchen -->
+<section class="skarm" id="kok" hidden>
+  <div class="topp">
+    <p class="niva-namn" id="niva-namn"></p>
+    <span class="fyll"></span>
+    <div class="ratter" id="ratter" role="progressbar" aria-label="Rätter i rundan" aria-valuemin="0"></div>
+    <button class="rund" id="ljud2" type="button" aria-label="Ljud på" aria-pressed="true">🔊</button>
+    <button class="rund" id="hem" type="button" aria-label="Till startskärmen">✕</button>
+  </div>
+  <div class="kok">
+    <aside class="recept" id="recept">
+      <div class="recept-topp">
+        <h2 id="recept-namn"></h2>
+        <button class="rund liten" id="las" type="button" aria-label="Läs upp steget">🗣️</button>
+      </div>
+      <ol class="steg" id="steg"></ol>
+      <div class="vand" id="vand" hidden>
+        <p>Receptet ligger upp och ner.</p>
+        <button class="andra" id="titta" type="button">Titta på receptet</button>
+      </div>
+    </aside>
+    <div class="koket">
+      <div class="bygg" id="bygg" hidden>
+        <p class="bygg-rad">Tryck på korten i rätt ordning:</p>
+        <div class="kort-hog" id="kort-hog"></div>
+        <button class="stor" id="laga" type="button" disabled>Laga!</button>
+      </div>
+      <div class="banken" id="banken" aria-label="Bänken"></div>
+      <!-- A dish is ready: it stays, with the dish on its plate, until the child goes on -->
+      <div class="klar" id="klar" hidden>
+        <img id="klar-bild" alt="" width="150" height="150">
+        <div class="klar-text">
+          <h2 id="klar-text"></h2>
+          <button class="stor" id="nasta" type="button">Nästa</button>
+        </div>
+      </div>
+      <div class="platser" id="platser"></div>
+      <div class="kotten-rad">
+        <p class="pratbubbla" id="bubbla" aria-live="polite"></p>
+        <img class="kotten" id="kotten" src="kotten/vantar.svg" alt="Kotten" width="96" height="96">
+      </div>
+    </div>
+  </div>
+
+</section>
+
+<!-- The end of a round -->
+<section class="skarm" id="slut" hidden>
+  <div class="topp"><span class="fyll"></span></div>
+  <div class="in mitt">
+    <img class="start-kotten" src="kotten/jublar.svg" alt="Kotten jublar" width="140" height="140">
+    <h2 id="slut-rubrik">Bra jobbat!</h2>
+    <p class="stjarnor" id="slut-stjarnor" aria-live="polite"></p>
+    <p class="ingress" id="slut-rad"></p>
+    <p class="kan-nu" id="kan-nu"></p>
+    <div class="tva">
+      <button class="andra" id="igen" type="button">Spela igen</button>
+      <button class="stor" id="vidare" type="button">Nästa nivå</button>
+    </div>
+    <button class="andra" id="tillbaka" type="button">Tillbaka</button>
+  </div>
+</section>
+
+<script type="module" src="app.js"></script>
 </body>
 </html>
